@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transcritor de Áudio</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            padding: 32px 16px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container { width: 100%; max-width: 720px; }
+
+        header { text-align: center; margin-bottom: 28px; }
+        header h1 { font-size: 30px; margin-bottom: 8px; }
+        header p { color: #94a3b8; font-size: 15px; }
+
+        .card {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .dropzone {
+            border: 2px dashed #475569;
+            border-radius: 14px;
+            padding: 48px 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color .2s, background .2s;
+        }
+        .dropzone:hover, .dropzone.hover {
+            border-color: #6366f1;
+            background: rgba(99,102,241,0.08);
+        }
+        .dropzone .icone { font-size: 46px; }
+        .dropzone p { margin-top: 12px; color: #cbd5e1; }
+        .dropzone .formatos { margin-top: 6px; font-size: 13px; color: #64748b; }
+        .dropzone .arquivo { margin-top: 14px; font-weight: 600; color: #a5b4fc; word-break: break-all; }
+
+        .opcoes { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 20px; }
+        .opcao { flex: 1; min-width: 200px; }
+        .opcao label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px; }
+        select {
+            width: 100%; padding: 10px 12px; border-radius: 10px;
+            background: #0f172a; color: #e2e8f0; border: 1px solid #334155; font-size: 14px;
+        }
+
+        button.principal {
+            width: 100%; margin-top: 20px; padding: 15px;
+            background: linear-gradient(135deg,#6366f1,#8b5cf6);
+            color: #fff; border: none; border-radius: 12px;
+            font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity .2s;
+        }
+        button.principal:disabled { opacity: .5; cursor: not-allowed; }
+        button.principal:not(:disabled):hover { opacity: .92; }
+
+        .status { text-align: center; margin-top: 18px; color: #94a3b8; font-size: 14px; min-height: 20px; }
+        .spinner {
+            width: 18px; height: 18px; border: 3px solid #334155; border-top-color: #6366f1;
+            border-radius: 50%; display: inline-block; vertical-align: middle; margin-right: 8px;
+            animation: girar .8s linear infinite;
+        }
+        @keyframes girar { to { transform: rotate(360deg); } }
+
+        /* Barra de progresso */
+        .progresso-wrap { display: none; margin-top: 18px; }
+        .progresso-wrap.visivel { display: block; }
+        .barra-fundo {
+            width: 100%; height: 14px; background: #0f172a;
+            border: 1px solid #334155; border-radius: 999px; overflow: hidden;
+        }
+        .barra-cheia {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg,#6366f1,#8b5cf6);
+            border-radius: 999px; transition: width .3s ease;
+        }
+        .barra-cheia.indeterminada {
+            width: 35% !important;
+            animation: vaievem 1.2s ease-in-out infinite;
+        }
+        @keyframes vaievem { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+        .progresso-info {
+            display: flex; justify-content: space-between; margin-top: 8px;
+            font-size: 13px; color: #94a3b8;
+        }
+        .progresso-info .pct { font-weight: 700; color: #a5b4fc; }
+
+        .resultado { display: none; }
+        .resultado.visivel { display: block; }
+        .resultado .meta { font-size: 13px; color: #64748b; margin-bottom: 12px; }
+        textarea {
+            width: 100%; min-height: 220px; padding: 14px; border-radius: 12px;
+            background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
+            font-size: 15px; line-height: 1.6; resize: vertical; font-family: inherit;
+        }
+        .acoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+        .acoes button {
+            flex: 1; min-width: 130px; padding: 12px; border-radius: 10px;
+            border: 1px solid #334155; background: #0f172a; color: #e2e8f0;
+            font-size: 14px; font-weight: 600; cursor: pointer; transition: background .2s;
+        }
+        .acoes button:hover { background: #1e293b; }
+
+        .erro {
+            display: none; margin-top: 16px; padding: 14px; border-radius: 10px;
+            background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.4);
+            color: #fca5a5; font-size: 14px;
+        }
+        .erro.visivel { display: block; }
+        footer { text-align: center; color: #475569; font-size: 12px; margin-top: 24px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎙️ Transcritor de Áudio</h1>
+            <p>Arraste um áudio e receba o texto. Tudo processado no seu computador.</p>
+        </header>
+
+        <div class="card">
+            <div class="dropzone" id="dropzone">
+                <div class="icone">📁</div>
+                <p><strong>Arraste o áudio aqui</strong> ou clique para escolher</p>
+                <p class="formatos">mp3, m4a, wav, aac, ogg, flac, mp4, opus…</p>
+                <p class="arquivo" id="nomeArquivo"></p>
+            </div>
+            <input type="file" id="inputArquivo" accept="audio/*,video/mp4,.m4a,.opus,.wma" hidden>
+
+            <div class="opcoes">
+                <div class="opcao">
+                    <label for="modelo">Qualidade</label>
+                    <select id="modelo">
+                        <option value="rapido">Rápido (menos preciso)</option>
+                        <option value="equilibrado" selected>Equilibrado (recomendado)</option>
+                        <option value="preciso">Preciso (mais lento)</option>
+                    </select>
+                </div>
+                <div class="opcao">
+                    <label for="idioma">Idioma</label>
+                    <select id="idioma">
+                        <option value="">Detectar automaticamente</option>
+                        <option value="pt">Português</option>
+                        <option value="en">Inglês</option>
+                        <option value="es">Espanhol</option>
+                    </select>
+                </div>
+            </div>
+
+            <button class="principal" id="btnTranscrever" disabled>Transcrever</button>
+            <div class="status" id="status"></div>
+
+            <div class="progresso-wrap" id="progressoWrap">
+                <div class="barra-fundo">
+                    <div class="barra-cheia" id="barraCheia"></div>
+                </div>
+                <div class="progresso-info">
+                    <span id="progressoTempo">—</span>
+                    <span class="pct" id="progressoPct"></span>
+                </div>
+            </div>
+
+            <div class="erro" id="erro"></div>
+        </div>
+
+        <div class="card resultado" id="cardResultado">
+            <div class="meta" id="meta"></div>
+            <textarea id="textoResultado" placeholder="A transcrição aparecerá aqui…"></textarea>
+            <div class="acoes">
+                <button id="btnCopiar">📋 Copiar texto</button>
+                <button id="btnBaixarTxt">💾 Baixar .txt</button>
+                <button id="btnBaixarSrt">🎬 Baixar legenda .srt</button>
+            </div>
+        </div>
+
+        <footer>Feito com faster-whisper · roda 100% localmente</footer>
+    </div>
+
+    <script>
+        const dropzone = document.getElementById('dropzone');
+        const inputArquivo = document.getElementById('inputArquivo');
+        const nomeArquivo = document.getElementById('nomeArquivo');
+        const btnTranscrever = document.getElementById('btnTranscrever');
+        const status = document.getElementById('status');
+        const erro = document.getElementById('erro');
+        const cardResultado = document.getElementById('cardResultado');
+        const textoResultado = document.getElementById('textoResultado');
+        const meta = document.getElementById('meta');
+
+        const progressoWrap = document.getElementById('progressoWrap');
+        const barraCheia = document.getElementById('barraCheia');
+        const progressoPct = document.getElementById('progressoPct');
+        const progressoTempo = document.getElementById('progressoTempo');
+
+        let arquivoSelecionado = null;
+        let ultimoSrt = '';
+        let cronometro = null;
+        let segundosDecorridos = 0;
+
+        // Formata segundos como m:ss (ex.: 75 -> "1:15").
+        function fmt(s) {
+            s = Math.round(s);
+            const m = Math.floor(s / 60);
+            const seg = String(s % 60).padStart(2, '0');
+            return `${m}:${seg}`;
+        }
+
+        function selecionar(arquivo) {
+            arquivoSelecionado = arquivo;
+            nomeArquivo.textContent = '✓ ' + arquivo.name;
+            btnTranscrever.disabled = false;
+            erro.classList.remove('visivel');
+        }
+
+        dropzone.addEventListener('click', () => inputArquivo.click());
+        inputArquivo.addEventListener('change', e => {
+            if (e.target.files.length) selecionar(e.target.files[0]);
+        });
+
+        ['dragenter', 'dragover'].forEach(ev =>
+            dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('hover'); }));
+        ['dragleave', 'drop'].forEach(ev =>
+            dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('hover'); }));
+        dropzone.addEventListener('drop', e => {
+            if (e.dataTransfer.files.length) selecionar(e.dataTransfer.files[0]);
+        });
+
+        function iniciarCronometro() {
+            segundosDecorridos = 0;
+            cronometro = setInterval(() => {
+                segundosDecorridos++;
+                if (progressoPct.textContent === '' || progressoPct.dataset.fase === 'preparo') {
+                    // Ainda preparando: mostra o tempo decorrido para provar que está vivo.
+                    progressoTempo.textContent = 'Tempo decorrido: ' + fmt(segundosDecorridos);
+                }
+            }, 1000);
+        }
+        function pararCronometro() {
+            if (cronometro) { clearInterval(cronometro); cronometro = null; }
+        }
+
+        btnTranscrever.addEventListener('click', async () => {
+            if (!arquivoSelecionado) return;
+
+            btnTranscrever.disabled = true;
+            erro.classList.remove('visivel');
+            cardResultado.classList.remove('visivel');
+            textoResultado.value = '';
+            ultimoSrt = '';
+
+            // Estado inicial: barra "indeterminada" (vai e vem) enquanto prepara.
+            progressoWrap.classList.add('visivel');
+            barraCheia.classList.add('indeterminada');
+            barraCheia.style.width = '';
+            progressoPct.textContent = '';
+            progressoPct.dataset.fase = 'preparo';
+            progressoTempo.textContent = 'Iniciando…';
+            status.innerHTML = '<span class="spinner"></span>Preparando…';
+            iniciarCronometro();
+
+            const dados = new FormData();
+            dados.append('audio', arquivoSelecionado);
+            dados.append('modelo', document.getElementById('modelo').value);
+            dados.append('idioma', document.getElementById('idioma').value);
+
+            try {
+                const resp = await fetch('/transcrever', { method: 'POST', body: dados });
+                if (!resp.ok && !resp.body) throw new Error('Falha na conexão com o servidor.');
+
+                // Lê a resposta em fluxo (NDJSON: uma linha JSON por atualização).
+                const reader = resp.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let duracaoTotal = 0;
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+
+                    let quebra;
+                    while ((quebra = buffer.indexOf('\n')) >= 0) {
+                        const linha = buffer.slice(0, quebra).trim();
+                        buffer = buffer.slice(quebra + 1);
+                        if (!linha) continue;
+                        const ev = JSON.parse(linha);
+
+                        if (ev.tipo === 'status') {
+                            status.innerHTML = '<span class="spinner"></span>' + ev.mensagem;
+
+                        } else if (ev.tipo === 'inicio') {
+                            duracaoTotal = ev.duracao || 0;
+                            // Sai do modo "vai e vem" para o progresso real.
+                            barraCheia.classList.remove('indeterminada');
+                            barraCheia.style.width = '0%';
+                            progressoPct.dataset.fase = 'transcrevendo';
+                            progressoPct.textContent = '0%';
+                            status.innerHTML = '<span class="spinner"></span>Transcrevendo… (idioma: ' + ev.idioma + ')';
+                            cardResultado.classList.add('visivel');
+                            meta.textContent = 'Idioma detectado: ' + ev.idioma +
+                                ' · Duração do áudio: ' + fmt(duracaoTotal);
+
+                        } else if (ev.tipo === 'progresso') {
+                            barraCheia.style.width = ev.porcentagem + '%';
+                            progressoPct.textContent = ev.porcentagem + '%';
+                            progressoTempo.textContent =
+                                fmt(ev.tempo_atual) + ' de ' + fmt(duracaoTotal) + ' do áudio';
+                            textoResultado.value = ev.texto_parcial;   // texto aparecendo ao vivo
+                            textoResultado.scrollTop = textoResultado.scrollHeight;
+
+                        } else if (ev.tipo === 'fim') {
+                            barraCheia.classList.remove('indeterminada');
+                            barraCheia.style.width = '100%';
+                            progressoPct.textContent = '100%';
+                            progressoTempo.textContent = 'Concluído em ' + fmt(segundosDecorridos);
+                            textoResultado.value = ev.texto || '(nenhuma fala detectada)';
+                            ultimoSrt = ev.srt || '';
+                            meta.textContent = 'Idioma detectado: ' + ev.idioma +
+                                ' · Duração do áudio: ' + fmt(ev.duracao);
+                            cardResultado.classList.add('visivel');
+                            status.textContent = '✅ Pronto!';
+
+                        } else if (ev.tipo === 'erro') {
+                            throw new Error(ev.erro || 'Erro desconhecido.');
+                        }
+                    }
+                }
+            } catch (err) {
+                erro.textContent = '❌ ' + err.message;
+                erro.classList.add('visivel');
+                status.textContent = '';
+                progressoWrap.classList.remove('visivel');
+            } finally {
+                pararCronometro();
+                btnTranscrever.disabled = false;
+            }
+        });
+
+        function baixar(conteudo, nome) {
+            const blob = new Blob([conteudo], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = nome; a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        document.getElementById('btnCopiar').addEventListener('click', () => {
+            textoResultado.select();
+            navigator.clipboard.writeText(textoResultado.value);
+        });
+        document.getElementById('btnBaixarTxt').addEventListener('click', () =>
+            baixar(textoResultado.value, 'transcricao.txt'));
+        document.getElementById('btnBaixarSrt').addEventListener('click', () =>
+            baixar(ultimoSrt, 'legenda.srt'));
+    </script>
+</body>
+</html>
