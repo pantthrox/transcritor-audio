@@ -16,6 +16,23 @@ versão otimizada do modelo Whisper (da OpenAI).
 - 🌍 Detecta o idioma automaticamente (ou você pode fixar português/inglês/espanhol).
 - 💾 Baixa o resultado como `.txt` ou como legenda `.srt` (com marcações de tempo).
 - ⚙️ Escolhe a qualidade: **Rápido**, **Equilibrado** ou **Preciso**.
+- 🛡️ **À prova de interrupção** — pensado para áudios longos (reuniões de horas).
+
+## 🛡️ Áudios longos, sem medo de perder o trabalho
+
+Transcrever um áudio de 1, 2 ou 3 horas demora. Este app foi feito para que
+você **nunca perca o que já foi transcrito**, mesmo se algo der errado:
+
+- A transcrição roda **em segundo plano**, separada da janela do navegador.
+  Pode fechar a aba ou perder a conexão — ela continua.
+- Cada trecho é **gravado no disco na hora**. Se o Mac desligar, a bateria
+  acabar ou o app fechar, o que já foi feito fica salvo.
+- Ao reabrir o app, um aviso mostra a transcrição não concluída com um botão
+  **"Retomar"**, que continua **exatamente de onde parou** (sem refazer tudo).
+- Enquanto trabalha, o app **impede o Mac de hibernar** (via `caffeinate`).
+
+> Onde fica salvo: numa pasta `trabalhos/` dentro do projeto (fica só no seu
+> computador, não vai para o GitHub).
 
 ## ▶️ Como usar (jeito fácil)
 

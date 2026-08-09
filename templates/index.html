@@ -118,6 +118,31 @@
             color: #fca5a5; font-size: 14px;
         }
         .erro.visivel { display: block; }
+
+        /* Caixa "retomar trabalho" */
+        .retomar {
+            display: none; margin-bottom: 20px; padding: 16px 18px; border-radius: 12px;
+            background: rgba(234,179,8,0.10); border: 1px solid rgba(234,179,8,0.45);
+            color: #fde68a; font-size: 14px;
+        }
+        .retomar.visivel { display: block; }
+        .retomar .linha {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 12px; margin-top: 10px; flex-wrap: wrap;
+        }
+        .retomar .nome { word-break: break-all; color: #fef3c7; }
+        .retomar button {
+            padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer;
+            background: #eab308; color: #1e293b; font-weight: 700; font-size: 13px;
+        }
+
+        /* Aviso de seguranca */
+        .seguro {
+            display: none; margin-top: 14px; padding: 12px 14px; border-radius: 10px;
+            background: rgba(34,197,94,0.10); border: 1px solid rgba(34,197,94,0.35);
+            color: #86efac; font-size: 13px; line-height: 1.5;
+        }
+        .seguro.visivel { display: block; }
         footer { text-align: center; color: #475569; font-size: 12px; margin-top: 24px; }
     </style>
 </head>
@@ -127,6 +152,11 @@
             <h1>🎙️ Transcritor de Áudio</h1>
             <p>Arraste um áudio e receba o texto. Tudo processado no seu computador.</p>
         </header>
+
+        <div class="retomar" id="retomarBox">
+            <strong>⏸️ Transcrição não concluída encontrada</strong>
+            <div id="retomarLista"></div>
+        </div>
 
         <div class="card">
             <div class="dropzone" id="dropzone">
@@ -170,6 +200,13 @@
                 </div>
             </div>
 
+            <div class="seguro" id="seguro">
+                🔒 <strong>Pode ficar tranquilo:</strong> a transcrição roda em segundo plano e
+                é salva no seu computador a cada trecho. Se fechar a aba, o Mac desligar ou a
+                bateria acabar, nada do que já foi feito se perde — é só reabrir e o trabalho
+                aparece aqui para <strong>retomar de onde parou</strong>.
+            </div>
+
             <div class="erro" id="erro"></div>
         </div>
 
@@ -203,7 +240,6 @@
         const progressoTempo = document.getElementById('progressoTempo');
 
         let arquivoSelecionado = null;
-        let ultimoSrt = '';
         let cronometro = null;
         let segundosDecorridos = 0;
 
@@ -249,24 +285,104 @@
             if (cronometro) { clearInterval(cronometro); cronometro = null; }
         }
 
-        btnTranscrever.addEventListener('click', async () => {
-            if (!arquivoSelecionado) return;
+        const seguro = document.getElementById('seguro');
+        const retomarBox = document.getElementById('retomarBox');
+        const retomarLista = document.getElementById('retomarLista');
 
+        let jobAtual = null;
+        let poll = null;
+
+        function pararPoll() { if (poll) { clearInterval(poll); poll = null; } }
+
+        // Atualiza a tela com o estado que o servidor devolve.
+        function pintarProgresso(st) {
+            if (st.porcentagem > 0 && st.duracao > 0) {
+                barraCheia.classList.remove('indeterminada');
+                barraCheia.style.width = st.porcentagem + '%';
+                progressoPct.dataset.fase = 'transcrevendo';
+                progressoPct.textContent = st.porcentagem + '%';
+                progressoTempo.textContent =
+                    fmt(st.checkpoint) + ' de ' + fmt(st.duracao) + ' do áudio';
+                status.innerHTML = '<span class="spinner"></span>Transcrevendo…' +
+                    (st.idioma ? ' (idioma: ' + st.idioma + ')' : '');
+            } else {
+                status.innerHTML = '<span class="spinner"></span>' + (st.mensagem || 'Preparando…');
+            }
+            if (st.texto) {
+                cardResultado.classList.add('visivel');
+                textoResultado.value = st.texto;
+                textoResultado.scrollTop = textoResultado.scrollHeight;
+                meta.textContent = (st.idioma ? 'Idioma detectado: ' + st.idioma + ' · ' : '') +
+                    'Duração do áudio: ' + fmt(st.duracao);
+            }
+        }
+
+        // Consulta o servidor de tempos em tempos (sobrevive a quedas de conexão).
+        function acompanhar(jobId) {
+            jobAtual = jobId;
+            seguro.classList.add('visivel');
+            pararPoll();
+            poll = setInterval(async () => {
+                let st;
+                try {
+                    const r = await fetch('/status/' + jobId);
+                    if (!r.ok) return;
+                    st = await r.json();
+                } catch (e) {
+                    return; // rede caiu? tenta de novo no próximo ciclo, sem perder nada
+                }
+
+                const emAndamento = ['processando', 'iniciado', 'retomando'].includes(st.status);
+                if (emAndamento && !st.rodando) {
+                    // O trabalho parou (página reaberta / servidor reiniciado). Oferece retomar.
+                    pararPoll(); pararCronometro();
+                    status.innerHTML = '⏸️ Pausado. Use "Retomar" para continuar de onde parou.';
+                    btnTranscrever.disabled = false;
+                    carregarTrabalhos();
+                    return;
+                }
+
+                pintarProgresso(st);
+
+                if (st.status === 'concluido') {
+                    pararPoll(); pararCronometro();
+                    barraCheia.classList.remove('indeterminada');
+                    barraCheia.style.width = '100%';
+                    progressoPct.textContent = '100%';
+                    progressoTempo.textContent = 'Concluído';
+                    status.textContent = '✅ Pronto!';
+                    seguro.classList.remove('visivel');
+                    btnTranscrever.disabled = false;
+                    carregarTrabalhos();
+                } else if (st.status === 'erro') {
+                    pararPoll(); pararCronometro();
+                    erro.textContent = '❌ ' + (st.erro || 'Erro') +
+                        ' — mas o que já foi transcrito está salvo; você pode baixar o parcial abaixo.';
+                    erro.classList.add('visivel');
+                    status.textContent = '';
+                    btnTranscrever.disabled = false;
+                }
+            }, 1500);
+        }
+
+        function prepararTelaInicio(msg) {
             btnTranscrever.disabled = true;
             erro.classList.remove('visivel');
             cardResultado.classList.remove('visivel');
             textoResultado.value = '';
-            ultimoSrt = '';
-
-            // Estado inicial: barra "indeterminada" (vai e vem) enquanto prepara.
             progressoWrap.classList.add('visivel');
             barraCheia.classList.add('indeterminada');
             barraCheia.style.width = '';
             progressoPct.textContent = '';
             progressoPct.dataset.fase = 'preparo';
             progressoTempo.textContent = 'Iniciando…';
-            status.innerHTML = '<span class="spinner"></span>Preparando…';
+            status.innerHTML = '<span class="spinner"></span>' + msg;
             iniciarCronometro();
+        }
+
+        btnTranscrever.addEventListener('click', async () => {
+            if (!arquivoSelecionado) return;
+            prepararTelaInicio('Enviando o áudio…');
 
             const dados = new FormData();
             dados.append('audio', arquivoSelecionado);
@@ -274,94 +390,69 @@
             dados.append('idioma', document.getElementById('idioma').value);
 
             try {
-                const resp = await fetch('/transcrever', { method: 'POST', body: dados });
-                if (!resp.ok && !resp.body) throw new Error('Falha na conexão com o servidor.');
-
-                // Lê a resposta em fluxo (NDJSON: uma linha JSON por atualização).
-                const reader = resp.body.getReader();
-                const decoder = new TextDecoder();
-                let buffer = '';
-                let duracaoTotal = 0;
-
-                while (true) {
-                    const { value, done } = await reader.read();
-                    if (done) break;
-                    buffer += decoder.decode(value, { stream: true });
-
-                    let quebra;
-                    while ((quebra = buffer.indexOf('\n')) >= 0) {
-                        const linha = buffer.slice(0, quebra).trim();
-                        buffer = buffer.slice(quebra + 1);
-                        if (!linha) continue;
-                        const ev = JSON.parse(linha);
-
-                        if (ev.tipo === 'status') {
-                            status.innerHTML = '<span class="spinner"></span>' + ev.mensagem;
-
-                        } else if (ev.tipo === 'inicio') {
-                            duracaoTotal = ev.duracao || 0;
-                            // Sai do modo "vai e vem" para o progresso real.
-                            barraCheia.classList.remove('indeterminada');
-                            barraCheia.style.width = '0%';
-                            progressoPct.dataset.fase = 'transcrevendo';
-                            progressoPct.textContent = '0%';
-                            status.innerHTML = '<span class="spinner"></span>Transcrevendo… (idioma: ' + ev.idioma + ')';
-                            cardResultado.classList.add('visivel');
-                            meta.textContent = 'Idioma detectado: ' + ev.idioma +
-                                ' · Duração do áudio: ' + fmt(duracaoTotal);
-
-                        } else if (ev.tipo === 'progresso') {
-                            barraCheia.style.width = ev.porcentagem + '%';
-                            progressoPct.textContent = ev.porcentagem + '%';
-                            progressoTempo.textContent =
-                                fmt(ev.tempo_atual) + ' de ' + fmt(duracaoTotal) + ' do áudio';
-                            textoResultado.value = ev.texto_parcial;   // texto aparecendo ao vivo
-                            textoResultado.scrollTop = textoResultado.scrollHeight;
-
-                        } else if (ev.tipo === 'fim') {
-                            barraCheia.classList.remove('indeterminada');
-                            barraCheia.style.width = '100%';
-                            progressoPct.textContent = '100%';
-                            progressoTempo.textContent = 'Concluído em ' + fmt(segundosDecorridos);
-                            textoResultado.value = ev.texto || '(nenhuma fala detectada)';
-                            ultimoSrt = ev.srt || '';
-                            meta.textContent = 'Idioma detectado: ' + ev.idioma +
-                                ' · Duração do áudio: ' + fmt(ev.duracao);
-                            cardResultado.classList.add('visivel');
-                            status.textContent = '✅ Pronto!';
-
-                        } else if (ev.tipo === 'erro') {
-                            throw new Error(ev.erro || 'Erro desconhecido.');
-                        }
-                    }
-                }
+                const resp = await fetch('/iniciar', { method: 'POST', body: dados });
+                const json = await resp.json();
+                if (!resp.ok) throw new Error(json.erro || 'Falha ao iniciar.');
+                if (json.status === 'retomando') status.innerHTML = '<span class="spinner"></span>Retomando de onde parou…';
+                acompanhar(json.job_id);
             } catch (err) {
                 erro.textContent = '❌ ' + err.message;
                 erro.classList.add('visivel');
                 status.textContent = '';
                 progressoWrap.classList.remove('visivel');
-            } finally {
                 pararCronometro();
                 btnTranscrever.disabled = false;
             }
         });
 
-        function baixar(conteudo, nome) {
-            const blob = new Blob([conteudo], { type: 'text/plain;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url; a.download = nome; a.click();
-            URL.revokeObjectURL(url);
+        // ----- Lista de trabalhos não concluídos (para retomar) -----
+        async function carregarTrabalhos() {
+            try {
+                const r = await fetch('/trabalhos');
+                const lista = await r.json();
+                retomarLista.innerHTML = '';
+                if (!lista.length) { retomarBox.classList.remove('visivel'); return; }
+                lista.forEach(t => {
+                    const linha = document.createElement('div');
+                    linha.className = 'linha';
+                    const info = document.createElement('span');
+                    info.className = 'nome';
+                    info.textContent = (t.nome || 'áudio') + ' — ' + (t.porcentagem || 0) + '% concluído';
+                    const btn = document.createElement('button');
+                    btn.textContent = 'Retomar';
+                    btn.addEventListener('click', async () => {
+                        prepararTelaInicio('Retomando de onde parou…');
+                        try {
+                            await fetch('/retomar/' + t.job_id, { method: 'POST' });
+                            acompanhar(t.job_id);
+                        } catch (e) {
+                            erro.textContent = '❌ Não foi possível retomar.';
+                            erro.classList.add('visivel');
+                            btnTranscrever.disabled = false;
+                        }
+                    });
+                    linha.appendChild(info);
+                    linha.appendChild(btn);
+                    retomarLista.appendChild(linha);
+                });
+                retomarBox.classList.add('visivel');
+            } catch (e) { /* ignora */ }
         }
 
+        // ----- Copiar / baixar (os arquivos vêm direto do servidor) -----
         document.getElementById('btnCopiar').addEventListener('click', () => {
             textoResultado.select();
             navigator.clipboard.writeText(textoResultado.value);
         });
-        document.getElementById('btnBaixarTxt').addEventListener('click', () =>
-            baixar(textoResultado.value, 'transcricao.txt'));
-        document.getElementById('btnBaixarSrt').addEventListener('click', () =>
-            baixar(ultimoSrt, 'legenda.srt'));
+        document.getElementById('btnBaixarTxt').addEventListener('click', () => {
+            if (jobAtual) window.location = '/baixar/' + jobAtual + '/txt';
+        });
+        document.getElementById('btnBaixarSrt').addEventListener('click', () => {
+            if (jobAtual) window.location = '/baixar/' + jobAtual + '/srt';
+        });
+
+        // Ao abrir a página, verifica se há algum trabalho para retomar.
+        carregarTrabalhos();
     </script>
 </body>
 </html>

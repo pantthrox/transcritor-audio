@@ -10,6 +10,9 @@ __pycache__/
 teste.*
 *.aiff
 
+# Trabalhos de transcricao (audios enviados e resultados locais)
+trabalhos/
+
 # Sistema operacional
 .DS_Store
 Thumbs.db
