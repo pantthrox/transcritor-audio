@@ -42,6 +42,13 @@ MODELOS = {
     "preciso": "medium",     # ~1.5 GB - mais preciso, mais lento
 }
 
+# "Dica" dada ao modelo quando o idioma e portugues: puxa a grafia e o
+# vocabulario para o portugues do BRASIL (o usuario quase nunca usa pt-PT).
+PROMPT_PT_BR = (
+    "Transcricao em portugues do Brasil. "
+    "Reuniao de negocios com linguagem informal do dia a dia brasileiro."
+)
+
 
 def carregar_modelo(nome_amigavel: str = "equilibrado") -> WhisperModel:
     """Carrega (uma unica vez) e devolve o modelo Whisper escolhido."""
@@ -98,6 +105,9 @@ def transcrever_stream(
 
     yield {"tipo": "status", "mensagem": "Analisando o audio..."}
     opcoes = dict(language=idioma, vad_filter=True, beam_size=5)
+    if idioma == "pt":
+        # Reforca a grafia/vocabulario do portugues do Brasil.
+        opcoes["initial_prompt"] = PROMPT_PT_BR
     if inicio_em and inicio_em > 0:
         # Retoma a partir do ponto informado (marcacoes de tempo continuam absolutas).
         opcoes["clip_timestamps"] = [float(inicio_em)]
